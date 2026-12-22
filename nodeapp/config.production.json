@@ -1,21 +1,23 @@
 {
-    "url": "%ghost_url%",
+    "url": "http://example.com",
     "server": {
-      "port": "%ghost_port%",
+      "port": 2368,
       "host": "127.0.0.1"
     },
     "database": {
       "client": "mysql",
       "connection": {
-        "host": "127.0.0.1",
-        "user": "%database_user%",
-        "password": "%database_password%",
-        "database": "%database_name%"
+        "host": "mysql8.local",
+        "port": 3307,
+        "user": "",
+        "password": "",
+        "database": "",
+        "charset": "utf8mb4"
       }
     },
     "mail": {
       "transport": "Sendmail",
-      "from": "%ghost_email%"
+      "from": ""
     },
     "logging": {
       "transports": [
@@ -25,6 +27,6 @@
     },
     "process": "local",
     "paths": {
-      "contentPath": "%ghost_content%"
+      "contentPath": ""
     }
   }

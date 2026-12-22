@@ -4,15 +4,21 @@
 # Uninstall Ghost
 ############################################
 
-export NVM_DIR=/opt/nvm && source /opt/nvm/nvm.sh
-nvm use 20
-
-# Uninstall Ghost CLI globally if installed
-if [[ $(which ghost) ]]; then
-    npm uninstall ghost-cli@latest -g
+export NVM_DIR=/opt/nvm
+if [ -s /opt/nvm/nvm.sh ]; then
+    set +u
+    source /opt/nvm/nvm.sh
+    # Uninstall Ghost CLI from every NodeJS that has it
+    for ghost_bin in /opt/nvm/versions/node/*/bin/ghost; do
+        [ -x "$ghost_bin" ] || continue
+        node_version="$(basename "$(dirname "$(dirname "$ghost_bin")")")"
+        nvm use "$node_version" > /dev/null 2>&1
+        npm uninstall ghost-cli -g > /dev/null 2>&1
+    done
+    set -u
 fi
 
-# Remove the Ghost installation directory
+# Remove the shared Ghost installation directory
 if [ -d "/opt/ghost" ]; then
     echo "Removing /opt/ghost directory..."
     rm -rf /opt/ghost
@@ -24,6 +30,11 @@ if id -u ghost > /dev/null 2>&1; then
     echo "Removing ghost user..."
     userdel -r ghost
     echo "ghost user removed."
+fi
+
+# Remove our Quick Install App
+if [ -d "/usr/local/hestia/web/src/app/WebApp/Installers/Ghost" ]; then
+    rm -rf /usr/local/hestia/web/src/app/WebApp/Installers/Ghost
 fi
 
 echo "Ghost has been successfully uninstalled."

@@ -1,39 +1,64 @@
 #!/bin/bash
+# Install the shared Ghost runtime used by the hcpp-ghost Quick Installer.
+# Each site gets its own config + content in ~/web/<domain>/nodeapp and runs
+# under the user's PM2 via hcpp-nodeapp; /opt/ghost holds the shared code.
 export DEBIAN_FRONTEND=noninteractive
 
-############################################
-# Install Ghost
-############################################
+dir="$(cd "$(dirname "$0")" && pwd)"
 
-dir=$PWD
-export NVM_DIR=/opt/nvm && source /opt/nvm/nvm.sh
-nvm use v20
+############################################
+# Choose the highest installed Ghost-compatible NodeJS
+############################################
+export NVM_DIR=/opt/nvm
+set +u
+source /opt/nvm/nvm.sh
+set -u
+
+node_version=""
+for pair in "26:26.15.1" "24:24.24.0" "22:22.24.0"; do
+    major="${pair%%:*}"
+    minimum="${pair#*:}"
+    for dir_node in /opt/nvm/versions/node/v"$major".*; do
+        [ -d "$dir_node" ] || continue
+        version="${dir_node##*/v}"
+        if [ "$(printf '%s\n%s\n' "$minimum" "$version" | sort -V | head -n 1)" = "$minimum" ]; then
+            node_version="$version"
+            break
+        fi
+    done
+    [ -n "$node_version" ] && break
+done
+
+if [ -z "$node_version" ]; then
+    echo "Ghost requires NodeJS 22.24.0+, 24.24.0+ or 26.15.1+; none is installed under /opt/nvm."
+    exit 1
+fi
+nvm use "$node_version" > /dev/null
 
 # Create the 'ghost' user if it doesn't already exist
 if ! id -u ghost > /dev/null 2>&1; then
     useradd --system --create-home --shell /usr/sbin/nologin ghost
 fi
 
-# Install Ghost CLI globally if not already installed
-if [[ ! $(which ghost) ]]; then
+# Install Ghost CLI globally for this NodeJS if not already installed
+ghost_bin="/opt/nvm/versions/node/v${node_version}/bin/ghost"
+if [ ! -x "$ghost_bin" ]; then
     npm install ghost-cli@latest -g
 fi
 
-# Set up the Ghost installation directory
-if [ ! -d "/opt/ghost/versions" ]; then
+# Set up the shared Ghost installation directory
+if [ ! -e "/opt/ghost/current" ]; then
     mkdir -p /opt/ghost
     chown -R ghost:ghost /opt/ghost
-    chmod -R 755 /opt/ghost  # Ensure directories are readable and executable by others
 
     # Run the Ghost installation as the 'ghost' user
-    su -s /bin/bash ghost -c "export NVM_DIR=/opt/nvm && source /opt/nvm/nvm.sh && nvm use v20 && ghost install --dir /opt/ghost --no-prompt --no-setup --no-start --no-enable --no-checkmem --auto"
+    su -s /bin/bash ghost -c "export NVM_DIR=/opt/nvm && source /opt/nvm/nvm.sh && nvm use ${node_version} > /dev/null && cd /opt/ghost && ghost install --dir /opt/ghost --no-prompt --no-setup --no-start --no-enable --no-checkmem --auto" || {
+        echo "Ghost shared install failed"
+        exit 1
+    }
 
-    # Set permissions for files: rw for owner, r for group/others, preserve executable
-    find /opt/ghost -type f \( -perm -u=x -o -perm -g=x -o -perm -o=x \) -exec chmod u=rw,go=r,a+x {} \; \
-        -o -exec chmod u=rw,go=r {} \;
-
-    # Set permissions for directories: rwx for owner, rx for group/others
-    find /opt/ghost -type d -exec chmod 755 {} \;
+    # Shared runtime: readable by every site, writable only by the ghost user
+    chmod -R a+rX /opt/ghost
 fi
 
 # Copy over our Quick Install App
@@ -41,4 +66,4 @@ cd "$dir" || exit
 rsync -r ./Installers/ /usr/local/hestia/web/src/app/WebApp/Installers/
 
 # Notify installation has finished
-/usr/local/hestia/bin/v-add-user-notification admin "Ghost" "&#128123; Ghost plugin has finished installing."
+/usr/local/hestia/bin/v-add-user-notification admin "Ghost" "&#128123; Ghost plugin has finished installing." > /dev/null 2>&1 || true
